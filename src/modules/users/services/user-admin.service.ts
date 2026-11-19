@@ -8,6 +8,7 @@ import { UsersService } from './users.service';
 import { User } from '../entities';
 import { UserRole } from 'src/common/enums/user';
 import { CreateUserAdmin } from 'src/modules/users/types';
+import { IsNull, Not } from 'typeorm';
 
 @Injectable()
 export class AdminService {
@@ -41,5 +42,22 @@ export class AdminService {
 
   async findByLogin(login: string): Promise<User | null> {
     return this.userService.findOne({ login, role: UserRole.ADMIN });
+  }
+
+  /** Админы с привязанным Telegram — кому можно отправить тестовое сообщение рассылки */
+  async findWithTelegram(): Promise<
+    { id: number; telegramId: string; username: string | null }[]
+  > {
+    const admins = await this.userService.findAllByParams({
+      role: UserRole.ADMIN,
+      telegramId: Not(IsNull()),
+    });
+    return admins
+      .sort((a, b) => a.id - b.id)
+      .map((a) => ({
+        id: a.id,
+        telegramId: String(a.telegramId),
+        username: a.username ?? null,
+      }));
   }
 }

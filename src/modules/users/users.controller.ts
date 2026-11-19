@@ -19,6 +19,7 @@ import { UserDetailsDto } from './dto/get-user-details.dto';
 import { Paginated } from 'src/common/response/paginated.type';
 import { GetUsersQueryDto } from './dto/get-users-query.dto';
 import { SendUsersMailingDto } from './dto/send-users-mailing.dto';
+import { SendTestMailingDto } from './dto/send-test-mailing.dto';
 import { UsersMailingService } from './services/users-mailing.service';
 import { MailingCleanupService } from './services/mailing-cleanup.service';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -29,6 +30,37 @@ import { JwtAuthGuard } from '../auth/guards';
 import * as fs from 'fs';
 import { Logger } from 'nestjs-pino';
 import { AfterMoscowTimeGuard } from './guard/time.guard';
+
+// Файл рассылки: одинаковые правила для настоящей рассылки и теста админу
+const MAILING_MEDIA_INTERCEPTOR = FileInterceptor('media', {
+  storage: diskStorage({
+    destination: (req, file, cb) => {
+      fs.mkdirSync(MAILING_UPLOADS_DIR, { recursive: true });
+      cb(null, MAILING_UPLOADS_DIR);
+    },
+    filename: (req, file, cb) => {
+      const ext = extname(file.originalname).toLowerCase();
+      cb(null, `mailing-${Date.now()}${ext}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ok = [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'video/mp4',
+      'video/quicktime', // .mov
+      'video/webm',
+    ].includes(file.mimetype);
+
+    if (!ok) {
+      return cb(new BadRequestException('Only jpeg/png/webp allowed'), false);
+    }
+
+    cb(null, true);
+  },
+});
 
 @Controller('users')
 export class UsersController {
@@ -55,6 +87,16 @@ export class UsersController {
     @Query() query: GetUsersQueryDto,
   ): Promise<Paginated<UserListItemDto>> {
     return this.usersService.findAllUsersWithParticipationCount(query);
+  }
+
+  // Админы с Telegram — для «Отправить тест админу» в рассылке.
+  // Объявлен ДО @Get(':id'), иначе 'admins' попадёт в ParseIntPipe и вернёт 400.
+  @Get('admins')
+  @UseGuards(JwtAuthGuard)
+  getAdminsWithTelegram(): Promise<
+    { id: number; telegramId: string; username: string | null }[]
+  > {
+    return this.usersAdminService.findWithTelegram();
   }
 
   @Get('admin/:id')
@@ -98,43 +140,21 @@ export class UsersController {
     return { started: this.mailingCleanupService.runNow() };
   }
 
+  // Тест одному админу: сразу, без очереди, статистики, уведомлений и автоудаления.
+  @Post('broadcast/test')
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(MAILING_MEDIA_INTERCEPTOR)
+  sendBroadcastTest(
+    @Body() dto: SendTestMailingDto,
+    @UploadedFile() image?: Express.Multer.File,
+  ): Promise<{ sent: true }> {
+    return this.usersMailingService.sendTestMessage(dto, image);
+  }
+
   @Post('broadcast')
   @UseGuards(JwtAuthGuard)
   // @UseGuards(JwtAuthGuard, AfterMoscowTimeGuard)
-  @UseInterceptors(
-    FileInterceptor('media', {
-      storage: diskStorage({
-        destination: (req, file, cb) => {
-          fs.mkdirSync(MAILING_UPLOADS_DIR, { recursive: true });
-          cb(null, MAILING_UPLOADS_DIR);
-        },
-        filename: (req, file, cb) => {
-          const ext = extname(file.originalname).toLowerCase();
-          cb(null, `mailing-${Date.now()}${ext}`);
-        },
-      }),
-      limits: { fileSize: 5 * 1024 * 1024 },
-      fileFilter: (req, file, cb) => {
-        const ok = [
-          'image/jpeg',
-          'image/png',
-          'image/webp',
-          'video/mp4',
-          'video/quicktime', // .mov
-          'video/webm',
-        ].includes(file.mimetype);
-
-        if (!ok) {
-          return cb(
-            new BadRequestException('Only jpeg/png/webp allowed'),
-            false,
-          );
-        }
-
-        cb(null, true);
-      },
-    }),
-  )
+  @UseInterceptors(MAILING_MEDIA_INTERCEPTOR)
   async sendBroadcast(
     @Body() dto: SendUsersMailingDto,
     @UploadedFile() image?: Express.Multer.File,

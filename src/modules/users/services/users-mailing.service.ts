@@ -9,6 +9,8 @@ import { ContestParticipation } from 'src/modules/contests/entities/contest-part
 import { UserRole } from 'src/common/enums/user';
 import { User } from '../entities';
 import { SendUsersMailingDto } from '../dto/send-users-mailing.dto';
+import { SendTestMailingDto } from '../dto/send-test-mailing.dto';
+import { unlink } from 'fs/promises';
 import { TelegramService } from 'src/modules/bot/bot.service';
 import { UserMailingType } from 'src/common/enums/user/user-mailing-type.enum';
 import { ContestPublicationService } from '../../contests/services/contest-publication.service';
@@ -23,6 +25,12 @@ import {
   MAILING_PROGRESS_WIDGET_HTML,
   MailingProgressData,
 } from '../widgets/mailing-progress.widget';
+
+/** Поля содержимого сообщения — общие для рассылки и тестовой отправки */
+type MailingMessageInput = Pick<
+  SendUsersMailingDto,
+  'text' | 'contestId' | 'buttonText' | 'buttonUrl'
+>;
 
 // Не чаще раза в 5 с: клиенты всё равно опрашивают виджет не чаще (cache_time ≥ 5),
 // а Telegram пускает правку общего виджета не чаще раза в секунду.
@@ -56,22 +64,14 @@ export class UsersMailingService {
 
     const users = await this.getRecipients(dto);
 
-    const publication = dto.contestId
-      ? await this.contestPublicationService.getPublicationByContestId(
-          dto.contestId,
-        )
-      : undefined;
+    const {
+      text,
+      imagePath: finalImagePath,
+      buttonText,
+      buttonUrl: finalButtonUrl,
+    } = await this.buildMessage(dto, image);
 
     this.logger.log(`Получено пользователей для рассылки: ${users.length}`);
-
-    const imagePath = image ? `/uploads/mailings/${image.filename}` : undefined;
-    const finalButtonUrl = this.resolveButtonUrl(dto, publication);
-    const text = dto.text || publication?.payload?.text;
-    const finalImagePath = imagePath || publication?.payload?.photoUrl;
-    // Кнопка ведёт на пост, а не в мини-апп — «Участвовать» из поста тут
-    // вводило бы в заблуждение (участие засчитывается только из поста).
-    const buttonText =
-      dto.buttonText || (publication ? 'Перейти к конкурсу' : undefined);
 
     const jobId = `mailing-${Date.now()}`;
 
@@ -119,7 +119,7 @@ export class UsersMailingService {
               jobId,
               telegramId: user.telegramId,
               userId: user.id,
-              text: dto.text || publication?.payload?.text,
+              text,
               imagePath: finalImagePath,
               buttonText,
               buttonUrl: finalButtonUrl,
@@ -148,7 +148,93 @@ export class UsersMailingService {
     return { jobId, enqueuedCount: recipientsWithTelegram.length };
   }
 
-  private validateButton(dto: SendUsersMailingDto): void {
+  /**
+   * Тестовое сообщение одному админу — проверить вид до настоящей рассылки.
+   * То же содержимое, что у рассылки (buildMessage), но сразу, без очереди,
+   * без записи MailingJob (не попадает в отчёт во внешний API), без уведомлений
+   * админам и без автоудаления. Ошибку Telegram возвращаем текстом.
+   */
+  async sendTestMessage(
+    dto: SendTestMailingDto,
+    image?: Express.Multer.File,
+  ): Promise<{ sent: true }> {
+    try {
+      const admin = await this.usersRepository.findOne({
+        where: {
+          telegramId: String(dto.adminTelegramId),
+          role: UserRole.ADMIN,
+        },
+      });
+      if (!admin?.telegramId) {
+        throw new NotFoundException(
+          'Админ с таким Telegram ID не найден — тест можно отправить только админу',
+        );
+      }
+
+      const message = await this.buildMessage(dto, image);
+      try {
+        await this.telegramService.sendMailingMessage({
+          chatId: admin.telegramId,
+          text: message.text,
+          imagePath: message.imagePath,
+          buttonText: message.buttonText,
+          buttonUrl: message.buttonUrl,
+        });
+      } catch (error: unknown) {
+        // Ошибка Telegram (разметка, длина подписи, видео) — главное, ради чего нужен тест
+        const tg = error as {
+          response?: { description?: string };
+          message?: string;
+        };
+        const reason = tg?.response?.description ?? tg?.message;
+        throw new BadRequestException(
+          `Telegram не принял сообщение: ${reason}`,
+        );
+      }
+
+      this.logger.log(
+        { adminId: admin.id, contestId: dto.contestId ?? null },
+        'sendTestMessage: отправлено',
+      );
+      return { sent: true };
+    } finally {
+      // Файл теста одноразовый: в рассылку он не попадёт, в /uploads не храним
+      if (image?.path) await unlink(image.path).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Содержимое сообщения — общее для рассылки и теста. С contestId текст и
+   * картинка берутся из поста конкурса, кнопка ведёт на пост.
+   */
+  private async buildMessage(
+    dto: MailingMessageInput,
+    image?: Express.Multer.File,
+  ) {
+    this.validateButton(dto);
+
+    const publication = dto.contestId
+      ? await this.contestPublicationService.getPublicationByContestId(
+          dto.contestId,
+        )
+      : undefined;
+
+    const uploadedPath = image
+      ? `/uploads/mailings/${image.filename}`
+      : undefined;
+
+    return {
+      text: dto.text || publication?.payload?.text,
+      imagePath: uploadedPath || publication?.payload?.photoUrl,
+      // Кнопка ведёт на пост, а не в мини-апп — «Участвовать» из поста тут
+      // вводило бы в заблуждение (участие засчитывается только из поста).
+      buttonText:
+        dto.buttonText || (publication ? 'Перейти к конкурсу' : undefined),
+      buttonUrl: this.resolveButtonUrl(dto, publication),
+    };
+  }
+
+  private validateButton(dto: MailingMessageInput): void {
     if (dto.buttonText && !dto.buttonUrl && !dto.contestId) {
       throw new BadRequestException(
         'Either buttonUrl or contestId is required when buttonText is provided',
@@ -163,7 +249,7 @@ export class UsersMailingService {
   }
 
   private resolveButtonUrl(
-    dto: SendUsersMailingDto,
+    dto: MailingMessageInput,
     publication?: ContestPublication,
   ): string | undefined {
     if (dto.contestId) {
