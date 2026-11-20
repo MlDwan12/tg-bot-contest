@@ -14,7 +14,7 @@ import { HttpOnlyThrottlerGuard } from './http-only-throttler.guard';
  */
 
 // Зеркалит ThrottlerModule.forRoot() из config.module.ts.
-const options = { throttlers: [{ name: 'global', ttl: 60, limit: 100 }] };
+const options = { throttlers: [{ name: 'global', ttl: 60_000, limit: 600 }] };
 
 function makeStorage(): ThrottlerStorage & { increment: jest.Mock } {
   return {

@@ -23,11 +23,11 @@ export class AuthController {
     private readonly configService: ConfigService,
   ) {}
 
-  // Переопределяем глобальный лимит (100/60s) на строгий для логина:
-  // 5 попыток в 15 минут с одного IP.
+  // Переопределяем глобальный лимит на строгий для логина:
+  // 5 попыток в 15 минут с одного IP (ttl в миллисекундах; было 900 = 0,9 с).
   // Это защита от брутфорса: при скорости перебора 1 пароль/3 минуты
   // 1 миллиард паролей займёт ~190 лет.
-  @Throttle({ global: { ttl: 900, limit: 5 } })
+  @Throttle({ global: { ttl: 15 * 60_000, limit: 5 } })
   @Post('login')
   async login(
     @Body() dto: LoginDto,

@@ -20,15 +20,17 @@ import { ScheduleModule } from '@nestjs/schedule';
       cache: true,
       validationSchema: validationSchema,
     }),
-    // Глобальный лимит: 100 запросов в 60 секунд с одного IP.
+    // Глобальный лимит: 600 запросов в минуту с одного IP.
+    // ttl в МИЛЛИСЕКУНДАХ (throttler ≥5): было «60» = 60 мс, лимит фактически не работал.
+    // 600, а не 100: за мобильным CGNAT с одного IP выходят тысячи людей (мини-апп).
+    // IP клиента — из X-Forwarded-For от nginx (main.ts: trust proxy).
     // Чтобы он реально работал — ниже добавлен APP_GUARD с ThrottlerGuard.
-    // Без APP_GUARD этот модуль — мёртвый код.
     ThrottlerModule.forRoot({
       throttlers: [
         {
           name: 'global',
-          ttl: 60,
-          limit: 100,
+          ttl: 60_000,
+          limit: 600,
         },
       ],
     }),

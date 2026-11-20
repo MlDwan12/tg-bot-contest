@@ -23,6 +23,13 @@ async function bootstrap() {
     bufferLogs: true,
   });
 
+  // За nginx все запросы приходят с его адреса — лимиты запросов считали бы всех
+  // одним клиентом. 1 = доверяем ровно одному прокси: req.ip берётся из последнего
+  // адреса в X-Forwarded-For, который дописал nginx ($proxy_add_x_forwarded_for).
+  // Что клиент подставил в заголовок сам — левее и игнорируется.
+  // Порт API наружу не открыт (127.0.0.1:9002), обойти nginx нельзя.
+  app.set('trust proxy', 1);
+
   // cookieParser должен быть зарегистрирован ДО любого middleware,
   // которому нужны куки — иначе req.cookies будет undefined.
   app.use(cookieParser());
