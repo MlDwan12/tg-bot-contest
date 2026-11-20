@@ -149,6 +149,33 @@ export class UsersMailingService {
   }
 
   /**
+   * Последние рассылки для админки: статус и счётчики доставки.
+   * Текст — только начало, чтобы админ узнал рассылку (HTML как есть, фронт сам уберёт теги).
+   */
+  async findRecentJobs(limit = 5) {
+    const jobs = await this.mailingJobRepo.find({
+      order: { createdAt: 'DESC' },
+      take: Math.min(Math.max(limit, 1), 20),
+    });
+    return jobs.map((j) => ({
+      id: j.id,
+      type: j.type,
+      contestId: j.contestId,
+      groupId: j.groupId,
+      status: j.status,
+      totalRecipients: j.totalRecipients,
+      sentCount: j.sentCount,
+      blockedCount: j.blockedCount,
+      errorCount: j.errorCount,
+      skippedCount: j.skippedCount,
+      textPreview: j.text ? j.text.slice(0, 120) : null,
+      hasMedia: !!j.imagePath,
+      createdAt: j.createdAt,
+      finishedAt: j.finishedAt,
+    }));
+  }
+
+  /**
    * Тестовое сообщение одному админу — проверить вид до настоящей рассылки.
    * То же содержимое, что у рассылки (buildMessage), но сразу, без очереди,
    * без записи MailingJob (не попадает в отчёт во внешний API), без уведомлений

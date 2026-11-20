@@ -99,6 +99,13 @@ export class UsersController {
     return this.usersAdminService.findWithTelegram();
   }
 
+  // Последние рассылки (статус и доставка) — блок «Последние рассылки» в админке.
+  @Get('broadcast/jobs')
+  @UseGuards(JwtAuthGuard)
+  getRecentBroadcasts(@Query('limit') limit?: string) {
+    return this.usersMailingService.findRecentJobs(Number(limit) || 5);
+  }
+
   @Get('admin/:id')
   @UseGuards(JwtAuthGuard)
   async getAdminById(

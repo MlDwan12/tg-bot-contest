@@ -98,3 +98,47 @@ describe('UsersMailingService.sendTestMessage', () => {
     );
   });
 });
+
+/** Список последних рассылок для админки: свежие сверху, лимит 1..20, текст обрезан. */
+describe('UsersMailingService.findRecentJobs', () => {
+  it('отдаёт счётчики и начало текста, лимит ограничен', async () => {
+    const jobs = {
+      find: jest.fn().mockResolvedValue([
+        {
+          id: 'job-1',
+          type: 'ALL',
+          contestId: null,
+          groupId: null,
+          status: 'completed',
+          totalRecipients: 10,
+          sentCount: 8,
+          blockedCount: 1,
+          errorCount: 1,
+          skippedCount: 0,
+          text: 'x'.repeat(200),
+          imagePath: '/uploads/mailing/a.png',
+          createdAt: new Date('2026-11-20T10:00:00Z'),
+          finishedAt: null,
+        },
+      ]),
+    };
+    const service = new UsersMailingService(
+      {} as never,
+      {} as never,
+      jobs as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const [job] = await service.findRecentJobs(500);
+
+    expect(jobs.find).toHaveBeenCalledWith({
+      order: { createdAt: 'DESC' },
+      take: 20,
+    });
+    expect(job).toMatchObject({ id: 'job-1', sentCount: 8, hasMedia: true });
+    expect(job.textPreview).toHaveLength(120);
+  });
+});
