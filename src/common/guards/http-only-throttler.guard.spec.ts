@@ -112,11 +112,15 @@ describe('HttpOnlyThrottlerGuard (троттлинг только для HTTP)',
     expect(headerNames).toContain('X-RateLimit-Limit-global');
   });
 
-  it('диагноз: базовый ThrottlerGuard на том же контексте падает (ради этого и подкласс)', async () => {
-    const guard = await buildGuard(ThrottlerGuard, makeStorage());
+  // До @nestjs/throttler 6.8 базовый guard здесь падал на res.header().
+  // С 6.8 не падает, но по-прежнему СЧИТАЕТ апдейты бота: у них нет IP, все
+  // попадают в один счётчик — набрали лимит, и бот молчит для всех. Поэтому подкласс нужен.
+  it('диагноз: базовый ThrottlerGuard считает апдейты бота в общий лимит (ради этого и подкласс)', async () => {
+    const storage = makeStorage();
+    const guard = await buildGuard(ThrottlerGuard, storage);
 
-    await expect(guard.canActivate(mockTelegrafContext())).rejects.toThrow(
-      'res.header is not a function',
-    );
+    await guard.canActivate(mockTelegrafContext());
+
+    expect(storage.increment).toHaveBeenCalledTimes(1);
   });
 });
