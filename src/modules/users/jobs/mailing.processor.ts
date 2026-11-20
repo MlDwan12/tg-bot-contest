@@ -110,6 +110,16 @@ export class MailingProcessor extends WorkerHost {
     const attempt = job.attemptsMade + 1;
     const maxAttempts = job.opts?.attempts ?? 3;
 
+    // Рассылку остановили из админки — оставшиеся в очереди сообщения не отправляем
+    const cancelled = await this.mailingJobRepo.existsBy({
+      id: jobId,
+      status: 'cancelled',
+    });
+    if (cancelled) {
+      this.logger.debug({ jobId, userId }, 'mailing: рассылка остановлена, пропускаем');
+      return;
+    }
+
     // Защита от повторной отправки при retry.
     //
     // Сценарий без этой проверки:

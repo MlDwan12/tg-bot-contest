@@ -8,6 +8,8 @@ import {
 } from 'src/modules/contests/bot/bot-admin.guard';
 import { TelegramUserService } from '../services/user-tg.service';
 import { UsersService } from '../services/users.service';
+import { AdminService } from '../services';
+import { ChannelsService } from 'src/modules/channels/services/channels.service';
 
 const GREETING =
   '👋 Привет! Это бот наших розыгрышей.\n\n' +
@@ -21,6 +23,8 @@ export class UserStartUpdate {
   constructor(
     private readonly telegramUserService: TelegramUserService,
     private readonly usersService: UsersService,
+    private readonly adminService: AdminService,
+    private readonly channelsService: ChannelsService,
     private readonly logger: Logger,
   ) {}
 
@@ -60,13 +64,19 @@ export class UserStartUpdate {
 
   /**
    * Статус бота в личке юзера поменялся: kicked — заблокировал (писать нельзя),
-   * member — разблокировал / впервые запустил. Группы и каналы сюда тоже
-   * приходят (бота добавили админом) — их пропускаем.
+   * member — разблокировал / впервые запустил.
+   * В каналах и группах — бота сделали админом или сняли: канал сам появляется
+   * в админке / выключается (ChannelsService.syncBotMembership).
+   * Обработчик один: второй @On('my_chat_member') Telegraf не вызовет.
    */
   @On('my_chat_member')
   async myChatMember(@Ctx() ctx: Context) {
     const update = ctx.myChatMember;
-    if (update?.chat.type !== 'private') return;
+    if (!update) return;
+    if (update.chat.type !== 'private') {
+      await this.syncChannel(update);
+      return;
+    }
 
     const status = update.new_chat_member.status;
     try {
@@ -94,4 +104,21 @@ export class UserStartUpdate {
       `Перешли в новый бот: ${started} из ${total} (${percent}%)`,
     );
   }
+
+  private async syncChannel(update: NonNullable<Context['myChatMember']>) {
+    const chat = update.chat as { id: number; title?: string; username?: string };
+    const status = update.new_chat_member.status;
+    try {
+      const admins = await this.adminService.findWithTelegram();
+      const result = await this.channelsService.syncBotMembership({
+        chat: { id: chat.id, title: chat.title, username: chat.username },
+        botIsAdmin: status === 'administrator' || status === 'creator',
+        byOurAdmin: admins.some((a) => a.telegramId === String(update.from.id)),
+      });
+      this.logger.log({ chatId: chat.id, status, from: update.from.id, result }, 'my_chat_member: канал');
+    } catch (err: unknown) {
+      this.logger.error({ err, chatId: chat.id, status }, 'my_chat_member: не синхронизировали канал');
+    }
+  }
 }
+

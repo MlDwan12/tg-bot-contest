@@ -106,6 +106,13 @@ export class UsersController {
     return this.usersMailingService.findRecentJobs(Number(limit) || 5);
   }
 
+  // Остановить идущую рассылку: оставшиеся сообщения не уйдут, отправленные остаются.
+  @Post('broadcast/jobs/:id/cancel')
+  @UseGuards(JwtAuthGuard)
+  cancelBroadcast(@Param('id') id: string): Promise<{ cancelled: true }> {
+    return this.usersMailingService.cancelJob(id);
+  }
+
   @Get('admin/:id')
   @UseGuards(JwtAuthGuard)
   async getAdminById(

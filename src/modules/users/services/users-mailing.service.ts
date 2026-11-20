@@ -149,6 +149,36 @@ export class UsersMailingService {
   }
 
   /**
+   * Остановить рассылку из админки. Ставим статус cancelled — воркер видит его
+   * и пропускает оставшиеся в очереди сообщения (уже отправленные остаются,
+   * их сотрёт крон удаления). Финализация не перезапишет статус: она меняет только 'processing'.
+   */
+  async cancelJob(id: string): Promise<{ cancelled: true }> {
+    const result = await this.mailingJobRepo
+      .createQueryBuilder()
+      .update(MailingJobEntity)
+      .set({
+        status: 'cancelled',
+        finishedAt: () => 'NOW()',
+        error: 'остановлена из админки',
+      })
+      .where('"id" = :id', { id })
+      .andWhere('"status" IN (:...active)', {
+        active: ['pending', 'processing'],
+      })
+      .execute();
+
+    if (!result.affected) {
+      throw new BadRequestException(
+        'Рассылка уже закончилась — останавливать нечего',
+      );
+    }
+    this.logger.log({ jobId: id }, 'mailing: остановлена из админки');
+    void this.notifyAdminsAboutMailingFinishByJobId(id); // финал виджета/уведомление, не ждём
+    return { cancelled: true };
+  }
+
+  /**
    * Последние рассылки для админки: статус и счётчики доставки.
    * Текст — только начало, чтобы админ узнал рассылку (HTML как есть, фронт сам уберёт теги).
    */
@@ -615,7 +645,9 @@ export class UsersMailingService {
     return [
       extra?.fatalError
         ? '❌ Рассылка завершена с критической ошибкой'
-        : '✅ Рассылка завершена',
+        : mailingJob.status === 'cancelled'
+          ? '⏹ Рассылка остановлена из админки'
+          : '✅ Рассылка завершена',
       '',
       `Job ID: ${mailingJob.id}`,
       `Статус: ${mailingJob.status}`,
@@ -768,7 +800,9 @@ export class UsersMailingService {
     return [
       job.status === 'completed'
         ? '✅ Рассылка завершена'
-        : '⚠️ Рассылка завершена с ошибками',
+        : job.status === 'cancelled'
+          ? '⏹ Рассылка остановлена из админки'
+          : '⚠️ Рассылка завершена с ошибками',
       `Доставлено: ${job.sentCount} · заблокировали: ${job.blockedCount} · ошибки: ${job.errorCount}`,
       'Подробности — в виджете выше.',
     ].join('\n');

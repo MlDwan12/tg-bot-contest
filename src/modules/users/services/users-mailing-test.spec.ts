@@ -142,3 +142,48 @@ describe('UsersMailingService.findRecentJobs', () => {
     expect(job.textPreview).toHaveLength(120);
   });
 });
+
+/** Остановка рассылки: только идущую, иначе понятная ошибка */
+describe('UsersMailingService.cancelJob', () => {
+  const make = (affected: number) => {
+    const qb = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ affected }),
+    };
+    const jobs = {
+      createQueryBuilder: jest.fn().mockReturnValue(qb),
+      findOne: jest.fn().mockResolvedValue(null),
+    };
+    const service = new UsersMailingService(
+      {} as never,
+      {} as never,
+      jobs as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { log: jest.fn(), warn: jest.fn(), error: jest.fn() } as never,
+    );
+    return { service, qb };
+  };
+
+  it('идущую — ставит cancelled только для pending/processing', async () => {
+    const { service, qb } = make(1);
+    await expect(service.cancelJob('job-1')).resolves.toEqual({ cancelled: true });
+    expect(qb.set).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'cancelled' }),
+    );
+    expect(qb.andWhere).toHaveBeenCalledWith('"status" IN (:...active)', {
+      active: ['pending', 'processing'],
+    });
+  });
+
+  it('уже закончившуюся — ошибка с понятным текстом', async () => {
+    const { service } = make(0);
+    await expect(service.cancelJob('job-1')).rejects.toThrow(
+      'Рассылка уже закончилась',
+    );
+  });
+});

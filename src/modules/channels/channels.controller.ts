@@ -5,13 +5,14 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { ChannelsService } from './services/channels.service';
 import { Channel } from './entities';
-import { CreateChannelDto, GetChannelsQueryDto } from './dto';
+import { CreateChannelDto, GetChannelsQueryDto, UpdateChannelTypeDto } from './dto';
 import { Paginated } from 'src/common/response/paginated.type';
 import { JwtAuthGuard } from '../auth/guards';
 
@@ -38,6 +39,16 @@ export class ChannelsController {
   @UseGuards(JwtAuthGuard)
   getChannelById(@Param('id', ParseIntPipe) id: number): Promise<Channel> {
     return this.channelsService.getChannelById(id);
+  }
+
+  // Сменить тип (казино / остальное): нужно для каналов, добавленных ботом автоматически
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard)
+  updateChannelType(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateChannelTypeDto,
+  ): Promise<Channel> {
+    return this.channelsService.updateType(id, dto.type);
   }
 
   @Delete(':id')

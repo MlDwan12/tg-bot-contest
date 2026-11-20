@@ -7,6 +7,7 @@ import { UserRepository } from './repositories';
 import { USER_REPOSITORY } from 'src/common/constants';
 import { AdminService, TelegramUserService } from './services';
 import { ContestParticipation } from '../contests/entities';
+import { ChannelsModule } from '../channels/channels.module';
 import { BotModule } from '../bot/bot.module';
 import { UsersMailingService } from './services/users-mailing.service';
 import { ContestsModule } from '../contests/contests.module';
@@ -28,6 +29,7 @@ import { UserStartUpdate } from './bot/user-start.update';
     ]),
     BotModule,
     ContestsModule,
+    ChannelsModule, // my_chat_member в каналах → ChannelsService.syncBotMembership
     BullModule.registerQueue({ name: 'user-mailing' }),
     // AuthModule НЕ импортируем: он @Global, JwtAuthGuard доступен глобально
     // (как в contests.controller). Импорт был избыточен и замыкал ложный цикл.

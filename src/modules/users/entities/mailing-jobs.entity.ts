@@ -11,7 +11,8 @@ export type MailingJobStatus =
   | 'processing'
   | 'completed'
   | 'completed_with_errors'
-  | 'failed';
+  | 'failed'
+  | 'cancelled'; // остановлена из админки (или вручную на проде)
 
 @Entity('mailing_jobs')
 export class MailingJobEntity {

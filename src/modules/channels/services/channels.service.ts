@@ -218,4 +218,51 @@ export class ChannelsService {
     await this.channelRepo.deleteByTelegramId(telegramId);
     this.logger.log({ telegramId }, 'deleteChannelByTelegramId: done');
   }
+
+  /** Сменить тип канала (казино / остальное) из админки */
+  async updateType(id: number, type: ChannelType): Promise<Channel> {
+    const channel = await this.channelRepo.findById(id);
+    if (!channel) throw new NotFoundException('Канал не найден');
+    return this.channelRepo.update(id, { type });
+  }
+
+  /**
+   * Бота сделали админом канала/группы или сняли (my_chat_member).
+   * - Снова админ в известном канале → включаем и обновляем название/username.
+   * - Админ в новом канале → добавляем, но только если повысил наш админ
+   *   (иначе любой мог бы подсунуть свой канал в список админки).
+   * - Убрали или лишили прав → выключаем (isActive=false), не удаляем: на канал ссылаются конкурсы.
+   */
+  async syncBotMembership(params: {
+    chat: { id: number; title?: string; username?: string };
+    botIsAdmin: boolean;
+    byOurAdmin: boolean;
+  }): Promise<'added' | 'reactivated' | 'deactivated' | 'ignored'> {
+    const { chat, botIsAdmin, byOurAdmin } = params;
+    const existing = await this.channelRepo.findByTelegramId(chat.id);
+
+    if (!botIsAdmin) {
+      if (!existing || !existing.isActive) return 'ignored';
+      await this.channelRepo.setActive(existing.id, false);
+      this.logger.log({ chatId: chat.id }, 'syncBotMembership: бот больше не админ');
+      return 'deactivated';
+    }
+
+    if (existing) {
+      await this.channelRepo.update(existing.id, {
+        isActive: true,
+        name: chat.title ?? existing.name,
+        telegramUsername: chat.username ?? existing.telegramUsername,
+      });
+      return 'reactivated';
+    }
+
+    if (!byOurAdmin) {
+      this.logger.warn({ chatId: chat.id }, 'syncBotMembership: повысил не наш админ — не добавляем');
+      return 'ignored';
+    }
+    await this.createChannel({ telegramId: chat.id, type: ChannelType.OTHER });
+    this.logger.log({ chatId: chat.id }, 'syncBotMembership: канал добавлен автоматически');
+    return 'added';
+  }
 }
