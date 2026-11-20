@@ -35,6 +35,15 @@ export class UserRepository implements IUserRepository {
     return this.repo.findOne({ where: { login } });
   }
 
+  findAdminWithPasswordByLogin(login: string): Promise<User | null> {
+    return this.repo
+      .createQueryBuilder('user')
+      .addSelect('user.passwordHash')
+      .where('user.login = :login', { login })
+      .andWhere('user.role = :role', { role: UserRole.ADMIN })
+      .getOne();
+  }
+
   findByTelegramId(telegramId: string): Promise<User | null> {
     return this.repo.findOne({ where: { telegramId } });
   }

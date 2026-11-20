@@ -24,6 +24,10 @@ export class UsersService {
     return this.userRepo.findByLogin(login);
   }
 
+  findAdminWithPasswordByLogin(login: string): Promise<User | null> {
+    return this.userRepo.findAdminWithPasswordByLogin(login);
+  }
+
   findByTelegramId(telegramId: string): Promise<User | null> {
     return this.userRepo.findByTelegramId(telegramId);
   }
@@ -41,6 +45,10 @@ export class UsersService {
 
   create(user: Partial<User>): Promise<User> {
     return this.userRepo.create(user);
+  }
+
+  update(id: number, data: Partial<User>): Promise<User> {
+    return this.userRepo.update(id, data);
   }
 
   save(user: User): Promise<User> {

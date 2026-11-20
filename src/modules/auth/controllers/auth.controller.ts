@@ -12,7 +12,7 @@ import {
 import { Throttle, SkipThrottle } from '@nestjs/throttler';
 import { LoginDto } from '../dto';
 import { AuthService } from '../services';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { JwtAuthGuard } from '../guards';
 
@@ -51,7 +51,14 @@ export class AuthController {
   // Правильный метод — POST (GET-выход можно дёрнуть картинкой с чужой страницы).
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  logout(@Res({ passthrough: true }) res: Response) {
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    // Стереть куки мало: украденный refresh-токен работал бы ещё 30 дней
+    await this.authService.revokeRefreshToken(
+      req.cookies?.refreshToken as string | undefined,
+    );
     this.authService.clearAuthCookies(res);
     return { message: 'Вы успешно вышли из системы' };
   }
@@ -59,8 +66,11 @@ export class AuthController {
   // ponytail: GET оставлен, пока админка не перешла на POST — потом удалить.
   @Get('logout')
   @HttpCode(HttpStatus.OK)
-  logoutLegacyGet(@Res({ passthrough: true }) res: Response) {
-    return this.logout(res);
+  logoutLegacyGet(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.logout(req, res);
   }
 
   @Get('me')

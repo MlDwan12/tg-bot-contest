@@ -36,8 +36,15 @@ export class User {
   @Column({ unique: true, nullable: true })
   login?: string;
 
-  @Column({ nullable: true })
+  // select: false — хеш не попадает в обычные выборки и ответы API
+  // (GET /users/admin/:id отдавал его). Для входа читается явно: findAdminWithPasswordByLogin.
+  @Column({ nullable: true, select: false })
   passwordHash?: string;
+
+  // Версия refresh-токенов админа: выход увеличивает её, и все ранее выданные
+  // refresh-токены перестают приниматься (иначе украденный жил бы 30 дней)
+  @Column({ type: 'int', default: 0 })
+  tokenVersion: number;
 
   // Когда нажал /start в текущем боте. NULL — бот не может ему написать
   // (Telegram запрещает боту начинать диалог первым).

@@ -25,11 +25,14 @@ export class AdminService {
     try {
       const passwordHash = await bcrypt.hash(password, 10);
 
-      return await this.userService.create({
+      const admin = await this.userService.create({
         login,
         passwordHash,
         role: UserRole.ADMIN,
       });
+      // create() возвращает то, что сохранили, — хеш в ответ API не отдаём
+      delete admin.passwordHash;
+      return admin;
     } catch (error) {
       console.error('createAdmin error:', error);
       throw new InternalServerErrorException('Failed to create admin');
@@ -42,6 +45,18 @@ export class AdminService {
 
   async findByLogin(login: string): Promise<User | null> {
     return this.userService.findOne({ login, role: UserRole.ADMIN });
+  }
+
+  /** Только для входа — с passwordHash. */
+  findByLoginWithPassword(login: string): Promise<User | null> {
+    return this.userService.findAdminWithPasswordByLogin(login);
+  }
+
+  /** Отзыв всех refresh-токенов админа (выход): версия +1, старые токены не примутся. */
+  async revokeRefreshTokens(id: number): Promise<void> {
+    const admin = await this.findById(id);
+    if (!admin) return;
+    await this.userService.update(id, { tokenVersion: admin.tokenVersion + 1 });
   }
 
   /** Админы с привязанным Telegram — кому можно отправить тестовое сообщение рассылки */

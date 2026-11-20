@@ -12,6 +12,8 @@ export interface IUserRepository {
   findById(id: number): Promise<User | null>;
   findOne(filters: FindOptionsWhere<User>): Promise<User | null>;
   findByLogin(login: string): Promise<User | null>;
+  /** Только для входа: админ вместе с passwordHash (у колонки select: false). */
+  findAdminWithPasswordByLogin(login: string): Promise<User | null>;
   findByTelegramId(telegramId: string): Promise<User | null>;
   findAll(): Promise<User[]>;
   findAllByParams(params: FindOptionsWhere<User>): Promise<User[]>;

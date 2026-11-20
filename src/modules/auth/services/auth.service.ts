@@ -20,6 +20,11 @@ export interface RefreshTokenPayload {
   tokenVersion?: number;
 }
 
+// bcrypt-хеш случайной строки той же стоимости (10), что и настоящие:
+// сравнение с ним занимает столько же времени и никогда не совпадает.
+const DUMMY_PASSWORD_HASH =
+  '$2b$10$CwTycUXWue0Thq9StjUM0uJ8.dMeXSL1D8wDmsfBVaVsSOmD9tGu2';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -29,18 +34,21 @@ export class AuthService {
   ) {}
 
   async validateAdmin(login: string, pass: string) {
-    const admin = await this.adminService.findByLogin(login);
+    const admin = await this.adminService.findByLoginWithPassword(login);
 
-    if (!admin) {
+    // Сравниваем ВСЕГДА — даже если логина нет или у админа нет пароля
+    // (с подставным хешем): иначе по времени ответа видно, существует ли
+    // логин, а compare с null ронял вход в 500.
+    const isMatch = await bcrypt.compare(
+      pass,
+      admin?.passwordHash ?? DUMMY_PASSWORD_HASH,
+    );
+
+    if (!admin?.passwordHash || !isMatch) {
       throw new UnauthorizedException('Неверные учетные данные');
     }
 
-    const isMatch = await bcrypt.compare(pass, admin.passwordHash!);
-
-    if (!isMatch) {
-      throw new UnauthorizedException('Неверные учетные данные');
-    }
-
+    delete admin.passwordHash;
     return admin;
   }
 
@@ -54,6 +62,7 @@ export class AuthService {
 
     const refreshPayload: RefreshTokenPayload = {
       sub: admin.id,
+      tokenVersion: admin.tokenVersion,
     };
 
     const [accessToken, refreshToken] = await Promise.all([
@@ -106,19 +115,27 @@ export class AuthService {
       throw new UnauthorizedException('Пользователь не найден');
     }
 
+    // Токен выдан до выхода (версия устарела) — отозван. Токены, выданные до
+    // появления версий, без поля — считаются версией 0, никого не разлогинит.
+    if ((refreshPayload.tokenVersion ?? 0) !== userEntity.tokenVersion) {
+      throw new UnauthorizedException('Сессия отозвана');
+    }
+
     const user = this.buildAccessPayload(userEntity);
 
-    // Ротация: выдаём новый refresh-токен при каждом использовании старого.
-    // Если refresh-токен украли — он перестанет работать после того как
-    // легитимный пользователь использует его первым и получит новый.
-    // Без DB-версионирования это единственная защита от replay-атак.
+    // Ротация: выдаём новый refresh-токен при каждом использовании старого
+    // (срок 30 дней продлевается). Старый при этом НЕ гаснет — JWT без хранилища;
+    // отзыв делает только выход: tokenVersion +1 (revokeRefreshToken).
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync(user, {
         secret: this.configService.get<string>('JWT_ACCESS_SECRET'),
         expiresIn: '15m',
       }),
       this.jwtService.signAsync(
-        { sub: userEntity.id } satisfies RefreshTokenPayload,
+        {
+          sub: userEntity.id,
+          tokenVersion: userEntity.tokenVersion,
+        } satisfies RefreshTokenPayload,
         {
           secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
           expiresIn: '30d',
@@ -127,6 +144,13 @@ export class AuthService {
     ]);
 
     return { accessToken, refreshToken, user };
+  }
+
+  /** Выход: отзывает все refresh-токены админа, если кука ещё валидна. */
+  async revokeRefreshToken(token: string | undefined): Promise<void> {
+    if (!token) return;
+    const payload = await this.validateRefreshToken(token);
+    if (payload) await this.adminService.revokeRefreshTokens(payload.sub);
   }
 
   buildAccessPayload(user: User): AccessTokenPayload {
