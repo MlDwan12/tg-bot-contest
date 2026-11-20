@@ -7,6 +7,7 @@ import { In, IsNull, LessThan, Repository } from 'typeorm';
 import { getAdminTelegramIdsFromEnv } from 'src/common/helpers/admin-ids.helper';
 import { TelegramService } from 'src/modules/bot/bot.service';
 import { MailingJobEntity } from '../entities/mailing-jobs.entity';
+import { escapeHtml } from 'src/common/helpers/escape-html.helper';
 
 const MOSCOW_TZ = 'Europe/Moscow';
 const SEND_ATTEMPTS = 3;
@@ -30,10 +31,6 @@ export function buildMailingStatsPayload(
     blocked: job.blockedCount,
     errors: job.errorCount,
   };
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function startOfTodayMoscow(now: Date = new Date()): Date {

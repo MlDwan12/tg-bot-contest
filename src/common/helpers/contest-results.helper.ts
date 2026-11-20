@@ -1,3 +1,5 @@
+import { escapeHtml } from './escape-html.helper';
+
 /**
  * Итоги конкурса: цензура ников и текст поста с победителями для канала.
  */
@@ -33,12 +35,6 @@ const MAX_CAPTION_LENGTH = 1000;
 export const RESULTS_TEXT_MAX = 3000;
 export const RESULTS_TEXT_MAX_WITH_IMAGE = 700;
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
 
 /**
  * Текст поста с итогами. headerText — шапка админа (HTML, как есть);

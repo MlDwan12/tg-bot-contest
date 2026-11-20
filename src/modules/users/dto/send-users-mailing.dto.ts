@@ -58,6 +58,7 @@ import {
   IsInt,
   IsOptional,
   IsUrl,
+  MaxLength,
 } from 'class-validator';
 import { UserMailingType } from 'src/common/enums/user/user-mailing-type.enum';
 
@@ -69,6 +70,9 @@ export class SendUsersMailingDto {
   @IsOptional()
   @ValidateIf((o) => o.contestId === undefined)
   @IsString()
+  // Верхний предел от огромных запросов. Не 4096: Telegram считает лимит по видимому
+  // тексту без тегов, а здесь сырая строка с <b>, <a href> — точную проверку делает админка.
+  @MaxLength(10_000, { message: 'Текст слишком длинный — Telegram его не примет' })
   text?: string;
 
   // для USER userId обязателен

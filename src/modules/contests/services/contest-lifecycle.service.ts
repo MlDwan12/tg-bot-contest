@@ -22,6 +22,8 @@ import { getAdminTelegramIdsFromEnv } from 'src/common/helpers/admin-ids.helper'
 
 const WINNER_SELECTION_GRACE_PERIOD_MS = 2 * 60 * 60 * 1000;
 
+import { escapeHtml } from 'src/common/helpers/escape-html.helper';
+
 @Injectable()
 export class ContestLifecycleService {
   constructor(
@@ -368,7 +370,7 @@ export class ContestLifecycleService {
       });
 
       const text =
-        `⚠️ Конкурс «${contest.name}» (ID: ${contest.id}) должен был завершиться, ` +
+        `⚠️ Конкурс «${escapeHtml(contest.name)}» (ID: ${contest.id}) должен был завершиться, ` +
         `но ${reasonLine}\n\n` +
         `Завершение отложено до ${extendedEndDateStr} (МСК). ${actionLine}`;
 
