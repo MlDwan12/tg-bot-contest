@@ -1,9 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { diskStorage } from 'multer';
 import * as fs from 'fs';
-import { extname } from 'path';
 import { randomUUID } from 'crypto';
 import { CONTEST_UPLOADS_DIR } from 'src/common/constants/storage.constants';
+import { extForMime } from 'src/common/helpers/upload-ext.helper';
 
 export const contestImageUploadOptions = {
   storage: diskStorage({
@@ -12,8 +12,7 @@ export const contestImageUploadOptions = {
       cb(null, CONTEST_UPLOADS_DIR);
     },
     filename: (req, file, cb) => {
-      const ext = extname(file.originalname).toLowerCase();
-      cb(null, `contest-${Date.now()}-${randomUUID()}${ext}`);
+      cb(null, `contest-${Date.now()}-${randomUUID()}${extForMime(file.mimetype)}`);
     },
   }),
   limits: { fileSize: 5 * 1024 * 1024 },

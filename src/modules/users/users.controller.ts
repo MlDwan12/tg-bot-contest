@@ -24,10 +24,10 @@ import { UsersMailingService } from './services/users-mailing.service';
 import { MailingCleanupService } from './services/mailing-cleanup.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
-import { extname } from 'path';
 import { MAILING_UPLOADS_DIR } from 'src/common/constants/storage.constants';
 import { JwtAuthGuard } from '../auth/guards';
 import * as fs from 'fs';
+import { extForMime } from 'src/common/helpers/upload-ext.helper';
 import { Logger } from 'nestjs-pino';
 import { AfterMoscowTimeGuard } from './guard/time.guard';
 
@@ -39,8 +39,7 @@ const MAILING_MEDIA_INTERCEPTOR = FileInterceptor('media', {
       cb(null, MAILING_UPLOADS_DIR);
     },
     filename: (req, file, cb) => {
-      const ext = extname(file.originalname).toLowerCase();
-      cb(null, `mailing-${Date.now()}${ext}`);
+      cb(null, `mailing-${Date.now()}${extForMime(file.mimetype)}`);
     },
   }),
   limits: { fileSize: 5 * 1024 * 1024 },
@@ -55,7 +54,10 @@ const MAILING_MEDIA_INTERCEPTOR = FileInterceptor('media', {
     ].includes(file.mimetype);
 
     if (!ok) {
-      return cb(new BadRequestException('Only jpeg/png/webp allowed'), false);
+      return cb(
+        new BadRequestException('Подходят только JPG, PNG, WebP, MP4, MOV, WebM'),
+        false,
+      );
     }
 
     cb(null, true);
