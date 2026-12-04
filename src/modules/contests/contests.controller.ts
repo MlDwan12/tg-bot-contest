@@ -198,6 +198,14 @@ export class ContestsController {
     return this.contestLifecycleService.completeContest(id);
   }
 
+  @Patch(':id/publish-results')
+  @UseGuards(JwtAuthGuard)
+  async publishResults(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<ContestWithRelations> {
+    return this.contestLifecycleService.publishResults(id);
+  }
+
   @Patch(':id/cancel')
   @UseGuards(JwtAuthGuard)
   async cancelContest(
