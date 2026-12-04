@@ -43,7 +43,7 @@ type ResultsSettings = {
 };
 
 // Поля запроса, правка которых не трогает опубликованный пост конкурса
-const RESULTS_DTO_FIELDS = ['resultsText', 'resultsImageMode'];
+const RESULTS_DTO_FIELDS = ['resultsText', 'resultsImageMode', 'publishResults'];
 
 @Injectable()
 export class ContestsService {
@@ -220,6 +220,7 @@ export class ContestsService {
         resultsText: results.resultsText,
         resultsImageMode: results.resultsImageMode,
         resultsImagePath: results.resultsImagePath,
+        publishResults: dto.publishResults ?? contest.publishResults,
       });
       contestUpdated = true;
 
@@ -532,6 +533,7 @@ export class ContestsService {
       resultsText: results.resultsText,
       resultsImageMode: results.resultsImageMode,
       resultsImagePath: results.resultsImagePath,
+      publishResults: dto.publishResults ?? false,
     });
 
     await this.contestRepo.setPublishChannels(

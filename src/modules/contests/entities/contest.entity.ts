@@ -48,6 +48,11 @@ export class Contest {
   @Column({ type: 'varchar', nullable: true })
   resultsImagePath?: string | null;
 
+  // Публиковать итоги при завершении. false — админ публикует кнопкой,
+  // нажатие ставит true (повторно не опубликуешь)
+  @Column({ default: false })
+  publishResults: boolean;
+
   @Column({ type: 'enum', enum: ContestStatus })
   status: ContestStatus;
 

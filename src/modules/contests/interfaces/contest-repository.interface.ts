@@ -61,6 +61,7 @@ export interface IContestRepository {
     next: ContestStatus,
   ): Promise<boolean>;
   updateStatusIfNotCompleted(contestId: number): Promise<boolean>;
+  markResultsPublished(contestId: number): Promise<boolean>;
   incrementDisplayBonus(contestId: number, by: number): Promise<void>;
   setPublishChannels(contestId: number, channelIds: number[]): Promise<void>;
   setRequiredChannels(contestId: number, channelIds: number[]): Promise<void>;

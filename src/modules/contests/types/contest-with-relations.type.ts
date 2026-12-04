@@ -67,6 +67,7 @@ export type ContestWithRelations = {
   resultsText: string | null;
   resultsImageMode: ResultsImageMode;
   resultsImagePath: string | null;
+  publishResults: boolean;
   participants: ContestParticipantInfo[];
   publications: ContestPublicationInfo[];
   winnerStrategy: WinnerStrategy;

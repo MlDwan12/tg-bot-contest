@@ -148,6 +148,7 @@ export class ContestRepository implements IContestRepository {
       resultsText: contest.resultsText ?? null,
       resultsImageMode: contest.resultsImageMode,
       resultsImagePath: contest.resultsImagePath ?? null,
+      publishResults: contest.publishResults,
       participants:
         contest.participants?.map((participant) => ({
           id: participant.id,
@@ -397,6 +398,19 @@ export class ContestRepository implements IContestRepository {
    * Переводит в COMPLETED, только если ещё не COMPLETED.
    * Возвращает true если обновил.
    */
+  /** publishResults false→true; false — итоги уже публиковались. */
+  async markResultsPublished(contestId: number): Promise<boolean> {
+    const res = await this.repo
+      .createQueryBuilder()
+      .update(Contest)
+      .set({ publishResults: true })
+      .where('"id" = :id', { id: contestId })
+      .andWhere('"publishResults" = false')
+      .execute();
+
+    return (res.affected ?? 0) > 0;
+  }
+
   async updateStatusIfNotCompleted(contestId: number): Promise<boolean> {
     const res = await this.repo
       .createQueryBuilder()

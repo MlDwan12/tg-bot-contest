@@ -17,6 +17,7 @@ export type CreateContest = {
   // Пост с итогами
   resultsText?: string;
   resultsImageMode?: ResultsImageMode;
+  publishResults?: boolean;
 
   // Каналы
   publishChannelIds?: number[];

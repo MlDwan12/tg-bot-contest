@@ -10,6 +10,7 @@ import {
   IsNotEmpty,
   ArrayUnique,
   MaxLength,
+  IsBoolean,
 } from 'class-validator';
 import { ResultsImageMode, WinnerStrategy } from 'src/common/enums/contest';
 import { RESULTS_TEXT_MAX } from 'src/common/helpers/contest-results.helper';
@@ -174,4 +175,12 @@ export class CreateContestDto implements Omit<CreateContest, 'creatorId'> {
   @IsOptional()
   @IsEnum(ResultsImageMode)
   resultsImageMode?: ResultsImageMode;
+
+  // Публиковать итоги автоматически при завершении. Форма шлёт строкой
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  publishResults?: boolean;
 }

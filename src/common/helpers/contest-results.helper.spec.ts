@@ -56,15 +56,37 @@ describe('buildContestResultsPost', () => {
     expect(text).toMatch(/…и ещё \d+$/);
   });
 
-  it('своя шапка вместо стандартной, список после неё', () => {
+  it('свой текст: список на месте метки, текст после списка сохраняется', () => {
     const text = buildContestResultsPost(winners, {
       useCustomEmoji: true,
-      headerText: '  <b>Итоги!</b> Спасибо всем  ',
+      headerText: '  <b>Итоги!</b>\n{победители}\nСпасибо всем{победители}  ',
     });
+    expect(text).toBe(
+      '<b>Итоги!</b>\n1. @K*********ir\n2. —\n3. @&lt;*&gt;x\nСпасибо всем',
+    );
+  });
+
+  it('свой текст без метки — без списка (имена в картинке)', () => {
     expect(
-      text.startsWith('<b>Итоги!</b> Спасибо всем\n\n1. @K*********ir'),
-    ).toBe(true);
-    expect(text).not.toContain('Результаты розыгрыша');
+      buildContestResultsPost(winners, {
+        useCustomEmoji: false,
+        headerText: 'Победители на картинке',
+      }),
+    ).toBe('Победители на картинке');
+  });
+
+  it('текст после метки не теряется при обрезке длинного списка', () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({
+      place: i + 1,
+      username: `user_number_${i}`,
+    }));
+    const text = buildContestResultsPost(many, {
+      useCustomEmoji: false,
+      withPhoto: true,
+      headerText: 'Итоги:\n{победители}\nПишите в личку за призом',
+    });
+    expect(text.length).toBeLessThanOrEqual(1000);
+    expect(text).toMatch(/…и ещё \d+\nПишите в личку за призом$/);
   });
 
   it('пустая шапка — стандартная', () => {

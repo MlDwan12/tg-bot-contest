@@ -172,7 +172,10 @@ export class ContestLifecycleService {
         );
       }
 
-      if (hasParticipants) await this.enqueueResultsPosts(publicationIds);
+      // Итоги придержаны (publishResults=false) — админ опубликует кнопкой
+      if (hasParticipants && contest.publishResults) {
+        await this.enqueueResultsPosts(publicationIds);
+      }
     } finally {
       // Освобождаем лок при любом исходе — в том числе при исключении.
       // Без finally: если resolveAndSaveWinners выбросит ошибку, лок
@@ -265,7 +268,7 @@ export class ContestLifecycleService {
 
     await this.contestPublicationService.syncPublishedPosts(updatedContest);
 
-    if (hasParticipants) {
+    if (hasParticipants && contest.publishResults) {
       await this.enqueueResultsPosts(
         await this.contestPublicationService.getPublishedPublicationIdsForContest(
           contest.id,
@@ -274,6 +277,31 @@ export class ContestLifecycleService {
     }
 
     return updatedContest;
+  }
+
+  /**
+   * Кнопка «Опубликовать итоги» для придержанных итогов. Один раз:
+   * publishResults false→true атомарно, двойной клик второй пост не даст.
+   */
+  async publishResults(contestId: number): Promise<ContestWithRelations> {
+    const contest = await this.contestRepo.findByIdWithRelations(contestId);
+    if (!contest) throw new NotFoundException('Конкурс не найден');
+    if (contest.status !== ContestStatus.COMPLETED) {
+      throw new BadRequestException('Итоги публикуются после завершения конкурса');
+    }
+    if (!contest.winners?.length) {
+      throw new BadRequestException('У конкурса нет победителей');
+    }
+    if (!(await this.contestRepo.markResultsPublished(contestId))) {
+      throw new BadRequestException('Итоги уже опубликованы');
+    }
+
+    await this.enqueueResultsPosts(
+      await this.contestPublicationService.getPublishedPublicationIdsForContest(
+        contestId,
+      ),
+    );
+    return { ...contest, publishResults: true };
   }
 
   async cancelContest(id: number): Promise<ContestWithRelations> {

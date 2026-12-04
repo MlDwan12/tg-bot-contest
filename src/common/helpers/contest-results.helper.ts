@@ -30,16 +30,20 @@ export const RESULTS_EMOJI = {
 const MAX_POST_LENGTH = 4000;
 const MAX_CAPTION_LENGTH = 1000;
 
-// Шапка админа (без списка): без картинки до 3000, с картинкой до 700 —
+// Текст админа (без списка): без картинки до 3000, с картинкой до 700 —
 // остаток под список победителей (~15 строк гарантированно).
 export const RESULTS_TEXT_MAX = 3000;
 export const RESULTS_TEXT_MAX_WITH_IMAGE = 700;
 
 
+// Метка в тексте итогов: сюда встаёт список победителей. Нет метки — списка нет
+// (имена, например, вписаны в картинку).
+export const WINNERS_PLACEHOLDER = '{победители}';
+
 /**
- * Текст поста с итогами. headerText — шапка админа (HTML, как есть);
- * без неё — стандартная с эмодзи. Список победителей дописывается всегда.
- * withPhoto — текст уйдёт подписью к фото (лимит 1024).
+ * Текст поста с итогами. headerText — текст админа (HTML, как есть), список
+ * победителей — на месте метки {победители}; без текста — стандартный со
+ * списком. withPhoto — текст уйдёт подписью к фото (лимит 1024).
  */
 export function buildContestResultsPost(
   winners: Array<{ place: number; username: string | null }>,
@@ -55,21 +59,43 @@ export function buildContestResultsPost(
       : e.fallback;
   const max = opts.withPhoto ? MAX_CAPTION_LENGTH : MAX_POST_LENGTH;
 
-  let text = opts.headerText?.trim()
-    ? `${opts.headerText.trim()}\n`
-    : `${emoji(RESULTS_EMOJI.confetti)} <b>Результаты розыгрыша:</b>\n\n` +
-      `${emoji(RESULTS_EMOJI.cup)} <b>Победители:</b>`;
+  const template =
+    opts.headerText?.trim() ||
+    `${emoji(RESULTS_EMOJI.confetti)} <b>Результаты розыгрыша:</b>\n\n` +
+      `${emoji(RESULTS_EMOJI.cup)} <b>Победители:</b>\n${WINNERS_PLACEHOLDER}`;
 
+  const at = template.indexOf(WINNERS_PLACEHOLDER);
+  if (at < 0) return template;
+  const before = template.slice(0, at);
+  // Список ставим один раз, лишние метки убираем
+  const after = template
+    .slice(at + WINNERS_PLACEHOLDER.length)
+    .replaceAll(WINNERS_PLACEHOLDER, '');
+
+  return (
+    before +
+    formatWinners(winners, max - before.length - after.length) +
+    after
+  );
+}
+
+/** Строки «1. @K***ir»; не влезают в budget — обрезаем с «…и ещё N». */
+function formatWinners(
+  winners: Array<{ place: number; username: string | null }>,
+  budget: number,
+): string {
+  const lines: string[] = [];
+  let length = 0;
   for (let i = 0; i < winners.length; i++) {
     const masked = maskUsername(winners[i].username);
-    const line = `\n${winners[i].place}. ${masked ? `@${escapeHtml(masked)}` : '—'}`;
-    const rest = winners.length - i;
-    // Не влезает с запасом под хвост «…и ещё N» — обрезаем.
-    if (text.length + line.length + 20 > max) {
-      return `${text}\n…и ещё ${rest}`;
+    const line = `${winners[i].place}. ${masked ? `@${escapeHtml(masked)}` : '—'}`;
+    // Запас 20 под хвост «…и ещё N»
+    if (length + line.length + 1 + 20 > budget) {
+      lines.push(`…и ещё ${winners.length - i}`);
+      break;
     }
-    text += line;
+    lines.push(line);
+    length += line.length + 1;
   }
-
-  return text;
+  return lines.join('\n');
 }
