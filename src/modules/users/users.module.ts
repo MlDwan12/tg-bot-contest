@@ -18,6 +18,7 @@ import { MailingCleanupService } from './services/mailing-cleanup.service';
 import { MailingStatsReporterService } from './services/mailing-stats-reporter.service';
 import { MailingJobEntity } from './entities/mailing-jobs.entity';
 import { UserStartUpdate } from './bot/user-start.update';
+import { MailingTemplateUpdate } from './bot/mailing-template.update';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { UserStartUpdate } from './bot/user-start.update';
     MailingCleanupService,
     MailingStatsReporterService,
     UserStartUpdate,
+    MailingTemplateUpdate,
   ],
   exports: [UsersService, AdminService, TelegramUserService],
 })

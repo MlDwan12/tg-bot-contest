@@ -1,0 +1,52 @@
+import { applyTemplateLinks } from './mailing-template.helper';
+
+const WHEEL = 'https://zabrat-bonus.space/HCs8Dk?b=RB';
+const GROUP = 'https://t.me/+mKtX-iK4Y5s4MGFi';
+
+describe('applyTemplateLinks', () => {
+  it('заменяет плейсхолдеры и сдвигает entities после них', () => {
+    // 🐼 — 2 UTF-16 юнита, как считает и Telegram
+    const text = '🐼 Колесо: ССЫЛКА НА\nКОЛЕСО, группа: ССЫЛКА НА ГРУППУ 🐼';
+    const tail = text.lastIndexOf('🐼');
+    const res = applyTemplateLinks(text, [
+      { type: 'custom_emoji', offset: 0, length: 2, custom_emoji_id: '1' },
+      { type: 'underline', offset: 11, length: 16 }, // ровно на «ССЫЛКА НА\nКОЛЕСО»
+      { type: 'bold', offset: 0, length: tail }, // накрывает оба плейсхолдера
+      { type: 'custom_emoji', offset: tail, length: 2, custom_emoji_id: '2' },
+    ]);
+
+    expect(res.text).toBe(`🐼 Колесо: ${WHEEL}, группа: ${GROUP} 🐼`);
+    const at = (e: { offset: number; length: number }) =>
+      res.text.slice(e.offset, e.offset + e.length);
+    const byType = (t: string) => res.entities.filter((e) => e.type === t);
+
+    expect(byType('custom_emoji').map(at)).toEqual(['🐼', '🐼']);
+    expect(byType('underline').map(at)).toEqual([WHEEL]);
+    expect(at(byType('bold')[0])).toBe(
+      res.text.slice(0, res.text.lastIndexOf('🐼')),
+    );
+    expect(
+      byType('text_link').map((e) => [at(e), (e as { url: string }).url]),
+    ).toEqual([
+      [WHEEL, WHEEL],
+      [GROUP, GROUP],
+    ]);
+  });
+
+  it('старую ссылку на плейсхолдере заменяет нашей', () => {
+    const res = applyTemplateLinks('ССЫЛКА НА КОЛЕСО', [
+      { type: 'text_link', offset: 0, length: 16, url: 'https://old' },
+    ]);
+    expect(res.entities).toEqual([
+      { type: 'text_link', offset: 0, length: WHEEL.length, url: WHEEL },
+    ]);
+  });
+
+  it('без плейсхолдеров ничего не меняет', () => {
+    const ents = [{ type: 'bold' as const, offset: 0, length: 3 }];
+    expect(applyTemplateLinks('abc', ents)).toEqual({
+      text: 'abc',
+      entities: ents,
+    });
+  });
+});
