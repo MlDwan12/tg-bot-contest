@@ -32,6 +32,14 @@ describe('verifyTelegramInitData', () => {
     });
   });
 
+  it('initData закодирована ещё раз (iOS) — подпись проходит', () => {
+    expect(
+      verifyTelegramInitData(encodeURIComponent(sign(fields())), BOT_TOKEN, {
+        now: NOW,
+      }),
+    ).toMatchObject({ id: 42 });
+  });
+
   it('подменён пользователь при той же подписи — отказ', () => {
     const signed = new URLSearchParams(sign(fields()));
     signed.set('user', JSON.stringify({ id: 99 }));

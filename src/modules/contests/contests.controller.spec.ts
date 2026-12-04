@@ -35,12 +35,14 @@ function sign(token: string): string {
 describe('ContestsController.participate — initData двух ботов', () => {
   let participate: jest.Mock;
   let controller: ContestsController;
+  let env: Record<string, string>;
 
   beforeEach(() => {
     participate = jest.fn();
-    const env: Record<string, string> = {
+    env = {
       TELEGRAM_BOT_TOKEN: NEW_TOKEN,
       LEGACY_BOT_TOKEN: LEGACY_TOKEN,
+      REQUIRE_TELEGRAM_INIT_DATA: 'true',
     };
     const config = {
       get: (key: string) => env[key],
@@ -51,7 +53,7 @@ describe('ContestsController.participate — initData двух ботов', () =
       {} as ContestLifecycleService,
       { participate } as unknown as ContestsParticipateService,
       {} as ContestWinnerService,
-      {} as Logger,
+      { warn: jest.fn() } as unknown as Logger,
       config,
     );
   });
@@ -82,5 +84,18 @@ describe('ContestsController.participate — initData двух ботов', () =
       } as never),
     ).rejects.toThrow(UnauthorizedException);
     expect(participate).not.toHaveBeenCalled();
+  });
+
+  it('битая подпись без REQUIRE — пускаем по телу, как до initData', async () => {
+    env.REQUIRE_TELEGRAM_INIT_DATA = '';
+    await controller.participate(1, {
+      initData: sign('333:alien'),
+      telegramId: '999',
+      groupId: 'g',
+    });
+    expect(participate).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ telegramId: '999', groupId: 'g' }),
+    );
   });
 });

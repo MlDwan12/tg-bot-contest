@@ -25,6 +25,15 @@ export function verifyTelegramInitData(
   botToken: string,
   { maxAgeSec = DEFAULT_MAX_AGE_SEC, now = Date.now() } = {},
 ): TelegramInitDataUser | null {
+  // iOS-клиент Telegram отдаёт initData закодированной ещё раз: вся строка
+  // без единого "=" (user%3D...%26hash%3D...). Подпись верна после декода.
+  if (!initData.includes('=')) {
+    try {
+      initData = decodeURIComponent(initData);
+    } catch {
+      return null;
+    }
+  }
   const params = new URLSearchParams(initData);
   const hash = params.get('hash');
   if (!hash || !/^[0-9a-f]{64}$/.test(hash)) return null;

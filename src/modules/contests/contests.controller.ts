@@ -150,6 +150,25 @@ export class ContestsController {
       .map((token) => verifyTelegramInitData(initData, token))
       .find(Boolean);
     if (!user) {
+      // Причина отказа: возраст > суток = протухла (мини-апп долго висела
+      // свёрнутой), иначе подпись чужого бота / испорченная строка
+      const params = new URLSearchParams(initData);
+      const authAgeSec =
+        Math.floor(Date.now() / 1000) - Number(params.get('auth_date'));
+      this.logger.warn(
+        {
+          authAgeSec,
+          keys: [...params.keys()],
+          // без hash повторно не использовать — можно логировать как есть
+          raw: initData.replace(/hash=[0-9a-f]*/, 'hash=***').slice(0, 600),
+        },
+        'initData rejected',
+      );
+      // ponytail: на iOS подпись не сходится (25.11, причина ищется) — без
+      // флага пускаем по телу, как до 23.11
+      if (!this.configService.get<boolean>('REQUIRE_TELEGRAM_INIT_DATA')) {
+        return body;
+      }
       throw new UnauthorizedException('Подпись Telegram не прошла проверку');
     }
     return {
