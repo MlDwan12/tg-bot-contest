@@ -1,4 +1,7 @@
-import { IsOptional, IsString, ValidateIf } from 'class-validator';
+import { IsOptional, IsString, Matches, ValidateIf } from 'class-validator';
+
+// В БД — bigint: нечисловая строка роняла запрос в 500 вместо 400
+const TG_ID = /^-?\d+$/;
 
 export class ParticipateContestDto {
   /**
@@ -13,10 +16,10 @@ export class ParticipateContestDto {
 
   // С initData telegramId берётся из подписи — в теле не нужен
   @ValidateIf((o: ParticipateContestDto) => !o.initData)
-  @IsString()
+  @Matches(TG_ID)
   telegramId: string;
 
-  @IsString()
+  @Matches(TG_ID)
   groupId: string;
 
   @IsOptional()
