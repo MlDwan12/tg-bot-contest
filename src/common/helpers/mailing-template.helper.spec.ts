@@ -42,6 +42,22 @@ describe('applyTemplateLinks', () => {
     ]);
   });
 
+  it('«ВАША ССЫЛКА» → ссылка на колесо, ссылка автора выкидывается', () => {
+    // как в реальном шаблоне: подчёркнутая ссылка на чужой адрес
+    const res = applyTemplateLinks('🐼 ВАША ССЫЛКА\n\nдалее', [
+      { type: 'underline', offset: 3, length: 11 },
+      { type: 'text_link', offset: 3, length: 11, url: 'https://author' },
+      { type: 'bold', offset: 16, length: 5 },
+    ]);
+    const shift = WHEEL.length - 11;
+    expect(res.text).toBe(`🐼 ${WHEEL}\n\nдалее`);
+    expect(res.entities).toEqual([
+      { type: 'underline', offset: 3, length: WHEEL.length },
+      { type: 'text_link', offset: 3, length: WHEEL.length, url: WHEEL },
+      { type: 'bold', offset: 16 + shift, length: 5 },
+    ]);
+  });
+
   it('без плейсхолдеров ничего не меняет', () => {
     const ents = [{ type: 'bold' as const, offset: 0, length: 3 }];
     expect(applyTemplateLinks('abc', ents)).toEqual({

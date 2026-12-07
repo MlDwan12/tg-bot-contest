@@ -1,8 +1,12 @@
 import type { MessageEntity } from 'telegraf/types';
 
+const WHEEL_URL = 'https://zabrat-bonus.space/HCs8Dk?b=RB';
+
 // Договорённость с заказчиком: плейсхолдеры в шаблоне → фиксированные ссылки.
+// «ВАША ССЫЛКА» и «ССЫЛКА НА КОЛЕСО» — одна и та же ссылка на колесо.
 export const TEMPLATE_LINKS: Array<[RegExp, string]> = [
-  [/ССЫЛКА\s+НА\s+КОЛЕСО/gi, 'https://zabrat-bonus.space/HCs8Dk?b=RB'],
+  [/ССЫЛКА\s+НА\s+КОЛЕСО/gi, WHEEL_URL],
+  [/ВАША\s+ССЫЛКА/gi, WHEEL_URL],
   [/ССЫЛКА\s+НА\s+ГРУППУ/gi, 'https://t.me/+mKtX-iK4Y5s4MGFi'],
 ];
 
