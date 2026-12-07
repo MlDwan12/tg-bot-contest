@@ -170,7 +170,7 @@ describe('характеризация: ветки participate()', () => {
 
     expect(Array.isArray(result)).toBe(true);
     expect(result).toEqual([
-      { place: 1, telegramId: 999, userId: 42, username: 'winner_one' },
+      { place: 1, telegramId: 999, userId: 42, username: 'w*******ne' },
     ]);
   });
 
@@ -201,8 +201,8 @@ describe('характеризация: ветки participate()', () => {
     );
 
     expect(result).toEqual([
-      { place: 1, telegramId: 999, userId: 42, username: 'real_one' },
-      { place: 2, telegramId: null, userId: null, username: 'ivan_petrov' },
+      { place: 1, telegramId: 999, userId: 42, username: 'r*****ne' },
+      { place: 2, telegramId: null, userId: null, username: 'i********ov' },
     ]);
   });
 

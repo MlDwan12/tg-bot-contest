@@ -296,11 +296,18 @@ export class ContestLifecycleService {
       throw new BadRequestException('Итоги уже опубликованы');
     }
 
-    await this.enqueueResultsPosts(
-      await this.contestPublicationService.getPublishedPublicationIdsForContest(
-        contestId,
-      ),
-    );
+    try {
+      await this.enqueueResultsPosts(
+        await this.contestPublicationService.getPublishedPublicationIdsForContest(
+          contestId,
+        ),
+      );
+    } catch (err) {
+      // Очередь недоступна — возвращаем кнопку, иначе итоги не опубликовать.
+      // Повторное нажатие дубль не даст: jobId публикации один и тот же.
+      await this.contestRepo.update(contestId, { publishResults: false });
+      throw err;
+    }
     return { ...contest, publishResults: true };
   }
 
