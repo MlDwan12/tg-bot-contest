@@ -33,6 +33,7 @@ const BACK = btn('← Назад', 'mt:back');
 const AUDIENCE = kb(
   [btn('Всем', 'mt:all'), btn('Участникам канала', 'mt:grp')],
   [btn('Одному', 'mt:one'), btn('🧪 Тест мне', 'mt:test')],
+  [btn('✖️ Не рассылать', 'mt:cancel')],
 );
 
 /** Черновик рассылки одного админа; его карточка — сообщение-превью. */
@@ -234,7 +235,9 @@ export class MailingTemplateUpdate {
         ctx,
         ctx.match[1] === 'done'
           ? 'Рассылка уже запущена: прогресс — в уведомлении, остановить можно в админке.'
-          : 'Шаблон устарел — перешлите текст и картинку заново.',
+          : ctx.match[1] === 'off'
+            ? 'Этот пост отменён и разослан не будет.'
+            : 'Шаблон устарел — перешлите текст и картинку заново.',
         true,
       ));
     }
@@ -294,6 +297,12 @@ export class MailingTemplateUpdate {
       case 'back':
         await this.reset(draft);
         return;
+      case 'cancel':
+        // Черновик удаляем — повторное нажатие уже ничего не запустит.
+        this.drafts.delete(draft.chatId);
+        await this.dropPrompt(draft);
+        await this.setKeyboard(draft, kb([btn('✖️ Отменено', 'mt:off')]));
+        return 'Отменено, рассылки не будет.';
     }
   }
 
