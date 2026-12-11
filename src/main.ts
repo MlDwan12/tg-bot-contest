@@ -30,6 +30,10 @@ async function bootstrap() {
   // Порт API наружу не открыт (127.0.0.1:9002), обойти nginx нельзя.
   app.set('trust proxy', 1);
 
+  // Внешний бот шлёт пост с картинкой в base64 (POST users/broadcast/incoming):
+  // фото до 10 МБ → ~13.4 МБ base64. Стандартные 100 КБ его бы отбили.
+  app.useBodyParser('json', { limit: '15mb' });
+
   // cookieParser должен быть зарегистрирован ДО любого middleware,
   // которому нужны куки — иначе req.cookies будет undefined.
   app.use(cookieParser());

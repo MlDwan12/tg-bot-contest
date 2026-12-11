@@ -43,6 +43,8 @@ export const validationSchema = Joi.object({
   // API. URL или ключ не заданы — отправка выключена, остальное работает.
   MAILING_STATS_URL: Joi.string().uri().optional(),
   MAILING_STATS_API_KEY: Joi.string().optional(),
+  // Ключ, с которым внешний бот шлёт посты в POST users/broadcast/incoming
+  INCOMING_MAILING_API_KEY: Joi.string().min(32).optional(),
   // Типы рассылок для отчёта, через запятую (USER, GROUP, ALL).
   MAILING_STATS_TYPES: Joi.string().default('ALL'),
 

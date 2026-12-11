@@ -27,6 +27,9 @@ import {
 } from '../widgets/mailing-progress.widget';
 
 /** Поля содержимого сообщения — общие для рассылки и тестовой отправки */
+// Из файла рассылке нужно только имя в uploads/mailings — загрузка из админки или картинка, сохранённая ботом.
+export type MailingImage = Pick<Express.Multer.File, 'filename'>;
+
 type MailingMessageInput = Pick<
   SendUsersMailingDto,
   'text' | 'contestId' | 'buttonText' | 'buttonUrl'
@@ -54,7 +57,7 @@ export class UsersMailingService {
 
   async sendMailing(
     dto: SendUsersMailingDto,
-    image?: Express.Multer.File,
+    image?: MailingImage,
   ): Promise<{ jobId: string; enqueuedCount: number }> {
     this.logger.log(
       `Запуск рассылки: type=${dto.type}, userId=${dto.userId ?? '-'}, groupId=${dto.groupId ?? '-'}, contestId=${dto.contestId ?? '-'}, hasButton=${!!dto.buttonText}, hasImage=${!!image}`,
@@ -264,10 +267,7 @@ export class UsersMailingService {
    * Содержимое сообщения — общее для рассылки и теста. С contestId текст и
    * картинка берутся из поста конкурса, кнопка ведёт на пост.
    */
-  private async buildMessage(
-    dto: MailingMessageInput,
-    image?: Express.Multer.File,
-  ) {
+  private async buildMessage(dto: MailingMessageInput, image?: MailingImage) {
     this.validateButton(dto);
 
     const publication = dto.contestId
@@ -406,6 +406,26 @@ export class UsersMailingService {
     );
   }
 
+  /** Сколько сообщений уйдёт — для подтверждения рассылки в боте. */
+  async countRecipients(dto: SendUsersMailingDto): Promise<number> {
+    const users = await this.getRecipients(dto);
+    return users.filter((u) => !!u.telegramId).length;
+  }
+
+  /** Получатель «одному» по Telegram ID или @нику — среди тех же, кого берёт рассылка типа USER. */
+  findMailingUsers(query: string): Promise<User[]> {
+    const q = query.trim().replace(/^@/, '');
+    return /^\d+$/.test(q)
+      ? this.usersRepository.find({
+          where: { telegramId: q, role: UserRole.USER },
+        })
+      : this.usersRepository
+          .createQueryBuilder('u')
+          .where('LOWER(u.username) = LOWER(:q)', { q })
+          .andWhere('u.role = :role', { role: UserRole.USER })
+          .getMany();
+  }
+
   private async getRecipients(dto: SendUsersMailingDto): Promise<User[]> {
     this.logger.debug({ type: dto.type }, 'getRecipients: fetching');
 
@@ -523,7 +543,7 @@ export class UsersMailingService {
 
   private async notifyAdminsAboutMailingStart(
     dto: SendUsersMailingDto,
-    image: Express.Multer.File | undefined,
+    image: MailingImage | undefined,
     recipientsCount: number,
     job: { id: string; queuedCount: number; skippedCount: number },
   ): Promise<void> {
@@ -606,7 +626,7 @@ export class UsersMailingService {
   }
   private buildMailingStartMessage(
     dto: SendUsersMailingDto,
-    image: Express.Multer.File | undefined,
+    image: MailingImage | undefined,
     recipientsCount?: number,
   ): string {
     return [

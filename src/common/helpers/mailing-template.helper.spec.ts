@@ -1,9 +1,23 @@
-import { applyTemplateLinks } from './mailing-template.helper';
+import {
+  applyTemplateLinks,
+  entitiesToHtml,
+  stripCustomEmoji,
+} from './mailing-template.helper';
 
 const WHEEL = 'https://zabrat-bonus.space/HCs8Dk?b=RB';
 const GROUP = 'https://t.me/+mKtX-iK4Y5s4MGFi';
 
 describe('applyTemplateLinks', () => {
+  it('ставит присланную ссылку вместо колеса, группу не трогает', () => {
+    const own = 'https://example.com/rb?x=1';
+    const res = applyTemplateLinks(
+      'Жми ВАША ССЫЛКА или ССЫЛКА НА ГРУППУ',
+      [],
+      own,
+    );
+    expect(res.text).toBe(`Жми ${own} или ${GROUP}`);
+  });
+
   it('заменяет плейсхолдеры и сдвигает entities после них', () => {
     // 🐼 — 2 UTF-16 юнита, как считает и Telegram
     const text = '🐼 Колесо: ССЫЛКА НА\nКОЛЕСО, группа: ССЫЛКА НА ГРУППУ 🐼';
@@ -64,5 +78,36 @@ describe('applyTemplateLinks', () => {
       text: 'abc',
       entities: ents,
     });
+  });
+});
+
+describe('entitiesToHtml', () => {
+  it('вложенное оформление, ссылка, эмодзи, экранирование', () => {
+    // 🐼 — 2 UTF-16 юнита
+    const text = '🐼 Жми <тут> & a"b';
+    expect(
+      entitiesToHtml(text, [
+        { type: 'custom_emoji', offset: 0, length: 2, custom_emoji_id: '5' },
+        { type: 'bold', offset: 3, length: 9 },
+        { type: 'text_link', offset: 7, length: 5, url: 'https://x?a=1&b="2"' },
+        { type: 'mention', offset: 15, length: 1 }, // не оформление — без тега
+      ]),
+    ).toBe(
+      '<tg-emoji emoji-id="5">🐼</tg-emoji> <b>Жми <a href="https://x?a=1&amp;b=&quot;2&quot;">&lt;тут&gt;</a></b> &amp; a"b',
+    );
+  });
+
+  it('entity до конца текста и pre с языком', () => {
+    expect(
+      entitiesToHtml('x<1', [
+        { type: 'pre', offset: 0, length: 3, language: 'js' },
+      ]),
+    ).toBe('<pre><code class="language-js">x&lt;1</code></pre>');
+  });
+
+  it('stripCustomEmoji оставляет запасной символ', () => {
+    expect(
+      stripCustomEmoji('<tg-emoji emoji-id="5">🐼</tg-emoji> <b>a</b>'),
+    ).toBe('🐼 <b>a</b>');
   });
 });

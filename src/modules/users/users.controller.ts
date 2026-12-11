@@ -3,10 +3,14 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
+  HttpCode,
   Param,
   ParseIntPipe,
   Post,
   Query,
+  ServiceUnavailableException,
+  UnauthorizedException,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -30,6 +34,10 @@ import * as fs from 'fs';
 import { extForMime } from 'src/common/helpers/upload-ext.helper';
 import { Logger } from 'nestjs-pino';
 import { AfterMoscowTimeGuard } from './guard/time.guard';
+import { createHash, timingSafeEqual } from 'crypto';
+import { ConfigService } from '@nestjs/config';
+import { IncomingMailingDto } from './dto/incoming-mailing.dto';
+import { MailingTemplateUpdate } from './bot/mailing-template.update';
 
 // Файл рассылки: одинаковые правила для настоящей рассылки и теста админу
 const MAILING_MEDIA_INTERCEPTOR = FileInterceptor('media', {
@@ -72,6 +80,8 @@ export class UsersController {
     private readonly usersService: UsersService,
     private readonly usersMailingService: UsersMailingService,
     private readonly mailingCleanupService: MailingCleanupService,
+    private readonly mailingTemplate: MailingTemplateUpdate,
+    private readonly config: ConfigService,
     private readonly logger: Logger,
   ) {}
 
@@ -165,6 +175,51 @@ export class UsersController {
     @UploadedFile() image?: Express.Multer.File,
   ): Promise<{ sent: true }> {
     return this.usersMailingService.sendTestMessage(dto, image);
+  }
+
+  /**
+   * Пост от внешнего бота (ключ в X-Api-Key). Не рассылает: шлёт админам
+   * карточку-превью в бот, запуск — кнопкой. 200 = карточка дошла хоть одному.
+   */
+  @Post('broadcast/incoming')
+  @HttpCode(200)
+  async receiveIncomingMailing(
+    @Headers('x-api-key') apiKey: string | undefined,
+    @Body() dto: IncomingMailingDto,
+  ): Promise<{ accepted: true; admins: number }> {
+    const expected = this.config.get<string>('INCOMING_MAILING_API_KEY');
+    // Хэши — одинаковой длины для timingSafeEqual, и время сравнения не выдаёт ключ.
+    const sha = (s: string) => createHash('sha256').update(s).digest();
+    if (!expected || !apiKey || !timingSafeEqual(sha(apiKey), sha(expected))) {
+      throw new UnauthorizedException('Invalid X-Api-Key');
+    }
+
+    const b64 = dto.image_base64?.replace(/^data:[^,]*,/, '');
+    const image = b64 ? Buffer.from(b64, 'base64') : undefined;
+    if (b64 && !image?.length) {
+      throw new BadRequestException('image_base64: не base64');
+    }
+    this.logger.log(
+      {
+        textLength: dto.text.length,
+        link: dto.link,
+        imageBytes: image?.length,
+      },
+      'Входящий пост для рассылки',
+    );
+
+    const admins = await this.mailingTemplate.acceptExternal({
+      text: dto.text,
+      entities: dto.entities,
+      link: dto.link,
+      image,
+    });
+    if (!admins) {
+      throw new ServiceUnavailableException(
+        'Пост не дошёл ни до одного админа — подробности в логах RandomBot',
+      );
+    }
+    return { accepted: true, admins };
   }
 
   @Post('broadcast')
