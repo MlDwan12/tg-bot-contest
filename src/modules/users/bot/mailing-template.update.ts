@@ -30,6 +30,13 @@ type Keyboard = ReturnType<typeof Markup.inlineKeyboard>;
 const btn = (text: string, data: string) => Markup.button.callback(text, data);
 const kb = (...rows: ReturnType<typeof btn>[][]) => Markup.inlineKeyboard(rows);
 const BACK = btn('← Назад', 'mt:back');
+// Bot API 9.4: style красит кнопку (primary — синяя, основное действие).
+// telegraf 4.16 поля не знает, но Telegram получает кнопку как есть; старые клиенты — без цвета.
+const ASK = kb([
+  Object.assign(btn('Да, разослать', 'mt:send'), { style: 'primary' }),
+  btn('Нет', 'mt:no'),
+]);
+const NO_BUTTONS = kb();
 const AUDIENCE = kb(
   [btn('Всем', 'mt:all'), btn('Участникам канала', 'mt:grp')],
   [btn('Одному', 'mt:one'), btn('🧪 Тест мне', 'mt:test')],
@@ -43,7 +50,8 @@ interface Draft {
   chatId: number;
   messageId: number; // превью: все шаги — смена кнопок под ним
   promptId?: number; // вопрос «кому» для «Одному» — ждём ID или @ник
-  target?: SendUsersMailingDto; // кому — ждёт «Разослать»
+  target?: SendUsersMailingDto; // кому — ждёт «Да, разослать»
+  askId?: number; // вопрос «Разослать этот пост?» с кнопками Да/Нет
 }
 
 /**
@@ -228,9 +236,10 @@ export class MailingTemplateUpdate {
   async onAction(@Ctx() ctx: Context & { match: RegExpExecArray }) {
     if (!(await this.isAdmin(ctx))) return void (await this.toast(ctx));
     const draft = this.drafts.get(ctx.from!.id);
-    const fromPreview =
-      ctx.callbackQuery?.message?.message_id === draft?.messageId;
-    if (!draft || !fromPreview) {
+    const tapped = ctx.callbackQuery?.message?.message_id;
+    const fromCard =
+      !!draft && (tapped === draft.messageId || tapped === draft.askId);
+    if (!draft || !fromCard) {
       return void (await this.toast(
         ctx,
         ctx.match[1] === 'done'
@@ -297,6 +306,9 @@ export class MailingTemplateUpdate {
       case 'back':
         await this.reset(draft);
         return;
+      case 'no':
+        await this.reset(draft);
+        return 'Не отправлено.';
       case 'cancel':
         // Черновик удаляем — повторное нажатие уже ничего не запустит.
         this.drafts.delete(draft.chatId);
@@ -329,37 +341,66 @@ export class MailingTemplateUpdate {
       userId: Number(user.telegramId),
     };
     const who = user.username ? `@${user.username}` : `ID ${user.telegramId}`;
-    await this.setKeyboard(
-      draft,
-      kb([btn(`✅ Разослать ${who}`, 'mt:send')], [BACK]),
-    );
+    await this.ask(draft, `Получатель: ${who}`);
   }
 
-  /** Аудитория выбрана: на кнопке — сколько получат. Подсказка, если получателей нет. */
+  /** Аудитория выбрана: спрашиваем отдельным сообщением, сколько получат. */
   private async confirm(draft: Draft, target: SendUsersMailingDto) {
     const count = await this.mailing.countRecipients(target);
     if (!count) return 'Получателей нет.';
     draft.target = target;
-    await this.setKeyboard(
-      draft,
-      kb([btn(`✅ Разослать: ${count} получ.`, 'mt:send')], [BACK]),
+    await this.ask(draft, `Получателей: ${count.toLocaleString('ru-RU')}`);
+  }
+
+  /**
+   * Вопрос «Разослать?» словами и кнопки Да/Нет. Раньше была одна кнопка
+   * «✅ Разослать» под постом — галочка читалась как «уже разослано».
+   * Под постом кнопки убираем, чтобы нажимать было только в одном месте.
+   */
+  private async ask(draft: Draft, who: string) {
+    await this.setKeyboard(draft, NO_BUTTONS);
+    const msg = await this.bot.telegram.sendMessage(
+      draft.chatId,
+      `<b>Разослать этот пост?</b>\n${who}.\nПока ничего не отправлено.`,
+      { parse_mode: 'HTML', reply_markup: ASK.reply_markup },
     );
+    draft.askId = msg.message_id;
   }
 
   private async launch(draft: Draft) {
     // Двойное нажатие не запустит две рассылки: черновик забирает первое.
     // Ключ черновика — id админа; в личке он равен chatId.
-    if (!draft.target || !this.drafts.delete(draft.chatId)) return;
-    await this.setKeyboard(draft, kb([btn('⏳ Запускаю…', 'mt:done')]));
+    if (!draft.target || !draft.askId || !this.drafts.delete(draft.chatId)) {
+      return;
+    }
+    const askId = draft.askId;
+    await this.bot.telegram
+      .editMessageReplyMarkup(
+        draft.chatId,
+        askId,
+        undefined,
+        kb([btn('⏳ Запускаю…', 'mt:done')]).reply_markup,
+      )
+      .catch(() => {});
     try {
       const plain = await this.sendToSelf(draft); // контрольная копия + проверка эмодзи
       const { enqueuedCount } = await this.mailing.sendMailing(
         { ...draft.target, text: draft.html },
         draft.image,
       );
+      const sent = enqueuedCount.toLocaleString('ru-RU');
+      await this.bot.telegram
+        .editMessageText(
+          draft.chatId,
+          askId,
+          undefined,
+          `<b>Рассылка запущена</b>\n${sent} получ. · прогресс в уведомлении`,
+          { parse_mode: 'HTML' },
+        )
+        .catch(() => {});
       await this.setKeyboard(
         draft,
-        kb([btn(`✅ Запущено: ${enqueuedCount} получ.`, 'mt:done')]),
+        kb([btn(`✅ Запущено: ${sent} получ.`, 'mt:done')]),
       );
       return plain
         ? 'Запущено. Анимированные эмодзи бот рассылки не умеет — ушли обычные.'
@@ -374,6 +415,12 @@ export class MailingTemplateUpdate {
   private async reset(draft: Draft) {
     draft.target = undefined;
     await this.dropPrompt(draft);
+    if (draft.askId) {
+      await this.bot.telegram
+        .deleteMessage(draft.chatId, draft.askId)
+        .catch(() => {});
+      draft.askId = undefined;
+    }
     await this.setKeyboard(draft, AUDIENCE);
   }
 
